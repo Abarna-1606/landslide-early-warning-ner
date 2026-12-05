@@ -5,7 +5,7 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, precision_score, recall_score, roc_auc_score
 from xgboost import XGBClassifier
 
-FEATURES = ["latitude", "longitude", "elevation", "slope", "rain_1d", "rain_3d", "rain_7d"]
+FEATURES = ["elevation", "slope"]
 
 data = pd.read_csv("data/processed/dataset.csv")
 X = data[FEATURES]
