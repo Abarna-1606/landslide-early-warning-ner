@@ -1,3 +1,4 @@
+import hmac
 import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -10,12 +11,15 @@ os.chdir(ROOT)
 import folium
 import pandas as pd
 import streamlit as st
+from dotenv import load_dotenv
 from streamlit_folium import st_folium
 
 from backend.db import init_db, save_alert, get_alerts
 from ml.predict import get_risk, compute_score
 from ml.explain import explain_location
 from alerts.telegram_alert import send_alert
+
+load_dotenv(override=True)
 
 st.set_page_config(page_title="LandGuard NER", page_icon="⛰️", layout="wide")
 init_db()
@@ -34,6 +38,71 @@ LOCATIONS = {
 }
 COLORS = {"Low": "green", "Medium": "orange", "High": "red", "Unknown": "gray"}
 EMOJI = {"Low": "🟢", "Medium": "🟡", "High": "🔴", "Unknown": "⚪"}
+
+
+# ---------- authentication ----------
+def get_secret(key):
+    """Read a value from .env (local) or Streamlit secrets (deployed)."""
+    value = os.getenv(key)
+    if value:
+        return value
+    try:
+        return st.secrets[key]
+    except Exception:
+        return None
+
+
+def check_login(username, password):
+    admin_user = get_secret("ADMIN_USER")
+    admin_pass = get_secret("ADMIN_PASSWORD")
+    if not admin_user or not admin_pass:
+        return False
+    user_ok = hmac.compare_digest(username.encode(), str(admin_user).encode())
+    pass_ok = hmac.compare_digest(password.encode(), str(admin_pass).encode())
+    return user_ok and pass_ok
+
+
+if "is_admin" not in st.session_state:
+    st.session_state.is_admin = False
+if "entered" not in st.session_state:
+    st.session_state.entered = False
+
+
+def show_login_page():
+    """Full-page login screen. Stops the script until the user continues."""
+    _, mid, _ = st.columns([1, 1.2, 1])
+    with mid:
+        st.markdown("<h1 style='text-align:center'>⛰️ LandGuard NER</h1>",
+                    unsafe_allow_html=True)
+        st.markdown(
+            "<p style='text-align:center'>AI-Based Early Warning and Landslide "
+            "Risk Monitoring System for North Eastern India</p>",
+            unsafe_allow_html=True)
+        st.divider()
+        st.subheader("Authority login")
+        with st.form("login_form"):
+            user_in = st.text_input("Username")
+            pass_in = st.text_input("Password", type="password")
+            submitted = st.form_submit_button("Login", use_container_width=True)
+        if submitted:
+            if check_login(user_in, pass_in):
+                st.session_state.is_admin = True
+                st.session_state.entered = True
+                st.rerun()
+            else:
+                st.error("Invalid username or password.")
+        st.markdown("<p style='text-align:center'>or</p>", unsafe_allow_html=True)
+        if st.button("Continue as public viewer", use_container_width=True):
+            st.session_state.is_admin = False
+            st.session_state.entered = True
+            st.rerun()
+        st.caption("Public viewers can see risk maps and simulations. "
+                   "Only authorities can send alerts.")
+
+
+if not st.session_state.entered:
+    show_login_page()
+    st.stop()
 
 
 # ---------- cached data (reduces API calls) ----------
@@ -65,12 +134,14 @@ def all_risks(demo_rain=None):
         return list(ex.map(one, LOCATIONS.items()))
 
 
+is_admin = st.session_state.is_admin
+
 # ---------- header ----------
 st.title("⛰️ LandGuard NER")
 st.caption("AI-Based Early Warning and Landslide Risk Monitoring System "
            "for North Eastern India")
 
-# ---------- sidebar ----------
+# ---------- sidebar: location ----------
 st.sidebar.header("Location")
 mode = st.sidebar.radio("Select by", ["City", "Custom lat/lon"])
 if mode == "City":
@@ -88,6 +159,20 @@ demo_rain = (st.sidebar.slider("Simulated 3-day rainfall (mm)", 0, 300, 120, ste
 if st.sidebar.button("🔄 Refresh live data"):
     st.cache_data.clear()
     st.rerun()
+
+# ---------- sidebar: session ----------
+st.sidebar.divider()
+if is_admin:
+    st.sidebar.success("Logged in as authority")
+    if st.sidebar.button("Logout"):
+        st.session_state.is_admin = False
+        st.session_state.entered = False
+        st.rerun()
+else:
+    st.sidebar.info("Viewing as public viewer")
+    if st.sidebar.button("Authority login"):
+        st.session_state.entered = False
+        st.rerun()
 
 tab_map, tab_loc, tab_whatif, tab_alerts = st.tabs(
     ["🗺️ Risk Map", "📍 Location Detail", "🌧️ What-if Simulation", "🚨 Alert History"])
@@ -140,14 +225,18 @@ with tab_loc:
         g.metric("Past 3-day rain (mm)", f["rain_3d"])
         h.metric("Forecast 3-day rain (mm)", risk["forecast_rain_3d_mm"])
 
-        if lvl in ("Medium", "High") and st.button("Save and send Telegram alert"):
-            save_alert(city, lat, lon, lvl, risk["risk_score"],
-                       f["rain_3d"], risk["forecast_rain_3d_mm"])
-            res = send_alert(city, lvl, risk["risk_score"],
-                             risk["forecast_rain_3d_mm"])
-            st.success("Alert saved.")
-            for lang, (ok, info) in res.items():
-                (st.success if ok else st.error)(f"Telegram ({lang}): {info}")
+        if lvl in ("Medium", "High"):
+            if is_admin:
+                if st.button("Save and send Telegram alert"):
+                    save_alert(city, lat, lon, lvl, risk["risk_score"],
+                               f["rain_3d"], risk["forecast_rain_3d_mm"])
+                    res = send_alert(city, lvl, risk["risk_score"],
+                                     risk["forecast_rain_3d_mm"])
+                    st.success("Alert saved.")
+                    for lang, (ok, info) in res.items():
+                        (st.success if ok else st.error)(f"Telegram ({lang}): {info}")
+            else:
+                st.caption("🔒 Login as authority (sidebar) to send alerts.")
 
         st.markdown("### Why this risk? (Explainable AI)")
         ex = cached_explain(lat, lon)
@@ -188,14 +277,17 @@ with tab_whatif:
             st.success("LOW risk.")
 
         if level in ("Medium", "High"):
-            if st.button("📲 Send simulated alert (Telegram test)"):
-                save_alert(f"{city} (simulated)", lat, lon, level,
-                           round(score, 3), sim, 0)
-                res = send_alert(f"{city} (simulated)", level, round(score, 3),
-                                 sim, test=True)
-                st.success("Simulated alert saved to Alert History.")
-                for lang, (ok, info) in res.items():
-                    (st.success if ok else st.error)(f"Telegram ({lang}): {info}")
+            if is_admin:
+                if st.button("📲 Send simulated alert (Telegram test)"):
+                    save_alert(f"{city} (simulated)", lat, lon, level,
+                               round(score, 3), sim, 0)
+                    res = send_alert(f"{city} (simulated)", level, round(score, 3),
+                                     sim, test=True)
+                    st.success("Simulated alert saved to Alert History.")
+                    for lang, (ok, info) in res.items():
+                        (st.success if ok else st.error)(f"Telegram ({lang}): {info}")
+            else:
+                st.caption("🔒 Login as authority (sidebar) to send alerts.")
         else:
             st.caption("Alerts are sent only for Medium/High risk.")
 
