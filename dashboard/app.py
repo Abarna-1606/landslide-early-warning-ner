@@ -2,7 +2,7 @@ import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-# Add project root to path so that ml and backend packages can be imported
+# Add project root to path so that ml, backend and alerts packages can be imported
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.chdir(ROOT)
@@ -15,6 +15,7 @@ from streamlit_folium import st_folium
 from backend.db import init_db, save_alert, get_alerts
 from ml.predict import get_risk, compute_score
 from ml.explain import explain_location
+from alerts.telegram_alert import send_alert
 
 st.set_page_config(page_title="LandGuard NER", page_icon="⛰️", layout="wide")
 init_db()
@@ -139,10 +140,14 @@ with tab_loc:
         g.metric("Past 3-day rain (mm)", f["rain_3d"])
         h.metric("Forecast 3-day rain (mm)", risk["forecast_rain_3d_mm"])
 
-        if lvl in ("Medium", "High") and st.button("Save this as alert"):
+        if lvl in ("Medium", "High") and st.button("Save and send Telegram alert"):
             save_alert(city, lat, lon, lvl, risk["risk_score"],
                        f["rain_3d"], risk["forecast_rain_3d_mm"])
+            res = send_alert(city, lvl, risk["risk_score"],
+                             risk["forecast_rain_3d_mm"])
             st.success("Alert saved.")
+            for lang, (ok, info) in res.items():
+                (st.success if ok else st.error)(f"Telegram ({lang}): {info}")
 
         st.markdown("### Why this risk? (Explainable AI)")
         ex = cached_explain(lat, lon)
@@ -181,6 +186,18 @@ with tab_whatif:
             st.warning("MEDIUM risk: stay alert and monitor conditions.")
         else:
             st.success("LOW risk.")
+
+        if level in ("Medium", "High"):
+            if st.button("📲 Send simulated alert (Telegram test)"):
+                save_alert(f"{city} (simulated)", lat, lon, level,
+                           round(score, 3), sim, 0)
+                res = send_alert(f"{city} (simulated)", level, round(score, 3),
+                                 sim, test=True)
+                st.success("Simulated alert saved to Alert History.")
+                for lang, (ok, info) in res.items():
+                    (st.success if ok else st.error)(f"Telegram ({lang}): {info}")
+        else:
+            st.caption("Alerts are sent only for Medium/High risk.")
 
         curve = pd.DataFrame(
             {"Risk score": [compute_score(prob, r, 0)[0] for r in range(0, 301, 10)]},
