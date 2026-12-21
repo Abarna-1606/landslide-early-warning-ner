@@ -1,0 +1,7 @@
+Events validated: 100
+Mean 3-day rain at events: 85.1 mm
+Mean 3-day rain at controls: 57.8 mm
+Hit rate (Medium or High at event): 63.0%
+High at event: 40.0%
+False alarm rate (Medium or High at control): 48.0%
+ROC-AUC (event vs control, risk score): 0.591
