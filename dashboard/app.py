@@ -14,6 +14,7 @@ import streamlit as st
 from dotenv import load_dotenv
 from streamlit_folium import st_folium
 
+from backend.auto_alerts import DEDUPE_HOURS, run_auto_alerts
 from backend.db import init_db, save_alert, get_alerts
 from ml.predict import get_risk, compute_score
 from ml.explain import explain_location
@@ -123,13 +124,15 @@ def all_risks(demo_rain=None):
         r = cached_risk(la, lo)
         if "error" in r:
             return {"name": name, "lat": la, "lon": lo, "level": "Unknown",
-                    "risk_score": None, "forecast": None}
+                    "risk_score": None, "forecast": None, "rain_3d": None}
         if demo_rain is not None:
             score, level = compute_score(r["model_probability"], demo_rain, 0)
             return {"name": name, "lat": la, "lon": lo, "level": level,
-                    "risk_score": round(score, 3), "forecast": demo_rain}
+                    "risk_score": round(score, 3), "forecast": demo_rain,
+                    "rain_3d": demo_rain}
         return {"name": name, "lat": la, "lon": lo, "level": r["level"],
-                "risk_score": r["risk_score"], "forecast": r["forecast_rain_3d_mm"]}
+                "risk_score": r["risk_score"], "forecast": r["forecast_rain_3d_mm"],
+                "rain_3d": r["features"]["rain_3d"]}
     with ThreadPoolExecutor(max_workers=4) as ex:
         return list(ex.map(one, LOCATIONS.items()))
 
@@ -162,8 +165,13 @@ if st.sidebar.button("🔄 Refresh live data"):
 
 # ---------- sidebar: session ----------
 st.sidebar.divider()
+auto_alert = False
 if is_admin:
     st.sidebar.success("Logged in as authority")
+    auto_alert = st.sidebar.checkbox(
+        f"Auto-send alerts (Medium/High, {DEDUPE_HOURS}-hour dedupe)",
+        help="Sends Telegram alerts automatically for live Medium/High risk. "
+             "Disabled in demo mode.")
     if st.sidebar.button("Logout"):
         st.session_state.is_admin = False
         st.session_state.entered = False
@@ -183,6 +191,21 @@ with tab_map:
         risks = all_risks(demo_rain)
     if demo_rain is not None:
         st.warning(f"DEMO MODE: simulated {demo_rain} mm rainfall. Not live data.")
+
+    # Automatic alerts: live data only, authority only, deduplicated in the database
+    if is_admin and auto_alert:
+        if demo_rain is not None:
+            st.info("Auto alerts are disabled in demo mode.")
+        else:
+            sent = run_auto_alerts(risks)
+            if sent:
+                for name, level, res in sent:
+                    ok = all(v[0] for v in res.values())
+                    (st.success if ok else st.error)(
+                        f"Auto alert sent: {name} ({level})" if ok
+                        else f"Auto alert for {name} ({level}) failed: {res}")
+            else:
+                st.caption("Auto alerts on: no new Medium/High alerts to send.")
 
     counts = pd.Series([r["level"] for r in risks]).value_counts()
     c1, c2, c3 = st.columns(3)
@@ -297,7 +320,7 @@ with tab_whatif:
         curve.index.name = "3-day rainfall (mm)"
         st.line_chart(curve)
         st.caption("Risk score = 0.4 x terrain susceptibility + 0.6 x rainfall trigger. "
-                   "High >= 0.65, Medium >= 0.50.")
+                   "High >= 0.65, Medium >= 0.50. (What-if uses the 3-day rainfall only.)")
 
 # ---------- Tab 4: alerts ----------
 with tab_alerts:

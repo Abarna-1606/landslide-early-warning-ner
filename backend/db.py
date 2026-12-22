@@ -1,5 +1,5 @@
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 
 DB = "alerts.db"
 
@@ -41,3 +41,14 @@ def get_alerts(limit=50):
         "SELECT * FROM alerts ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
     con.close()
     return [dict(r) for r in rows]
+
+
+def recent_alert_levels(location, hours=6):
+    """Levels of alerts saved for this location in the last `hours` hours."""
+    cutoff = (datetime.now() - timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")
+    con = sqlite3.connect(DB)
+    rows = con.execute(
+        "SELECT level FROM alerts WHERE location = ? AND time >= ?",
+        (location, cutoff)).fetchall()
+    con.close()
+    return [r[0] for r in rows]
