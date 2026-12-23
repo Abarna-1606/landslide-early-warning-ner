@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LandGuard NER</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>⛰️ LandGuard NER</h1>
+    <p>AI-Based Early Warning and Landslide Risk Monitoring System for North Eastern India</p>
+    <p class="badge">Public read-only view · data from the FastAPI backend</p>
+  </header>
+
+  <main>
+    <section class="counts">
+      <div class="card low"><span id="count-low">0</span> Low</div>
+      <div class="card medium"><span id="count-medium">0</span> Medium</div>
+      <div class="card high"><span id="count-high">0</span> High</div>
+    </section>
+
+    <section>
+      <div id="status" class="status">Loading live data (10 to 20 seconds)...</div>
+      <div id="map"></div>
+    </section>
+
+    <section>
+      <h2>Cities</h2>
+      <table id="risk-table">
+        <thead>
+          <tr><th>City</th><th>Level</th><th>Risk score</th><th>3-day forecast (mm)</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Why this risk? (Explainable AI)</h2>
+      <label for="city-select">City:</label>
+      <select id="city-select"></select>
+      <div id="detail" class="detail">Select a city.</div>
+    </section>
+
+    <section>
+      <h2>What-if simulation</h2>
+      <label for="rain-slider">3-day rainfall: <b id="rain-value">50</b> mm</label>
+      <input type="range" id="rain-slider" min="0" max="300" step="5" value="50">
+      <div id="whatif" class="detail"></div>
+      <p class="note">Risk score = 0.4 × terrain susceptibility + 0.6 × rainfall trigger.
+        High ≥ 0.65, Medium ≥ 0.50. Uses 3-day rainfall only.</p>
+    </section>
+
+    <section>
+      <h2>Alert history</h2>
+      <table id="alert-table">
+        <thead>
+          <tr><th>Time</th><th>Location</th><th>Level</th><th>Score</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

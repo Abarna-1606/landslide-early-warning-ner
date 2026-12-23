@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 
 from backend.db import init_db, save_alert, get_alerts
 from ml.predict import get_risk
@@ -9,7 +10,14 @@ from ml.explain import explain_location
 app = FastAPI(title="LandGuard NER API",
               description="AI-Based Early Warning and Landslide Risk Monitoring System")
 
-# NER main locations (risk-map-ku)
+# Allow the static JavaScript frontend (read-only GET requests) to call this API
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5500", "http://127.0.0.1:5500"],
+    allow_methods=["GET"],
+    allow_headers=["*"],
+)
+
 LOCATIONS = {
     "Guwahati": (26.14, 91.74),
     "Shillong": (25.57, 91.88),
@@ -62,12 +70,10 @@ def _one(item):
     r = get_risk(la, lo)
     if "error" in r:
         return {"name": name, "lat": la, "lon": lo, "level": "Unknown",
-                "risk_score": None}
-    if r["level"] in ("Medium", "High"):
-        save_alert(name, la, lo, r["level"], r["risk_score"],
-                   r["features"]["rain_3d"], r["forecast_rain_3d_mm"])
+                "risk_score": None, "model_probability": None}
     return {"name": name, "lat": la, "lon": lo, "level": r["level"],
             "risk_score": r["risk_score"],
+            "model_probability": r["model_probability"],
             "forecast_rain_3d_mm": r["forecast_rain_3d_mm"]}
 
 
