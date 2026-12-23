@@ -8,60 +8,115 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <h1>⛰️ LandGuard NER</h1>
-    <p>AI-Based Early Warning and Landslide Risk Monitoring System for North Eastern India</p>
-    <p class="badge">Public read-only view · data from the FastAPI backend</p>
-  </header>
 
-  <main>
-    <section class="counts">
-      <div class="card low"><span id="count-low">0</span> Low</div>
-      <div class="card medium"><span id="count-medium">0</span> Medium</div>
-      <div class="card high"><span id="count-high">0</span> High</div>
-    </section>
+  <!-- Full-page login -->
+  <div id="login-page">
+    <div class="login-box">
+      <h1>⛰️ LandGuard NER</h1>
+      <p>AI-Based Early Warning and Landslide Risk Monitoring System for North Eastern India</p>
+      <hr>
+      <h2>Authority login</h2>
+      <form id="login-form">
+        <label for="username">Username</label>
+        <input type="text" id="username" autocomplete="username" required>
+        <label for="password">Password</label>
+        <input type="password" id="password" autocomplete="current-password" required>
+        <button type="submit" class="btn primary">Login</button>
+      </form>
+      <div id="login-error" class="error" hidden></div>
+      <p class="or">or</p>
+      <button id="public-btn" class="btn">Continue as public viewer</button>
+      <p class="note">Public viewers can see risk maps and simulations. Only authorities can send alerts.</p>
+    </div>
+  </div>
 
-    <section>
-      <div id="status" class="status">Loading live data (10 to 20 seconds)...</div>
-      <div id="map"></div>
-    </section>
+  <!-- Main app -->
+  <div id="app" hidden>
+    <header>
+      <h1>⛰️ LandGuard NER</h1>
+      <p>AI-Based Early Warning and Landslide Risk Monitoring System for North Eastern India</p>
+    </header>
 
-    <section>
-      <h2>Cities</h2>
-      <table id="risk-table">
-        <thead>
-          <tr><th>City</th><th>Level</th><th>Risk score</th><th>3-day forecast (mm)</th></tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-    </section>
+    <div class="layout">
+      <aside class="sidebar">
+        <h3>Location</h3>
+        <label for="city-select">City</label>
+        <select id="city-select"></select>
 
-    <section>
-      <h2>Why this risk? (Explainable AI)</h2>
-      <label for="city-select">City:</label>
-      <select id="city-select"></select>
-      <div id="detail" class="detail">Select a city.</div>
-    </section>
+        <label class="check">
+          <input type="checkbox" id="demo-toggle"> Demo mode (simulate heavy rain)
+        </label>
+        <div id="demo-box" hidden>
+          <label for="demo-slider">Simulated 3-day rainfall: <b id="demo-value">120</b> mm</label>
+          <input type="range" id="demo-slider" min="0" max="300" step="10" value="120">
+        </div>
 
-    <section>
-      <h2>What-if simulation</h2>
-      <label for="rain-slider">3-day rainfall: <b id="rain-value">50</b> mm</label>
-      <input type="range" id="rain-slider" min="0" max="300" step="5" value="50">
-      <div id="whatif" class="detail"></div>
-      <p class="note">Risk score = 0.4 × terrain susceptibility + 0.6 × rainfall trigger.
-        High ≥ 0.65, Medium ≥ 0.50. Uses 3-day rainfall only.</p>
-    </section>
+        <button id="refresh-btn" class="btn">🔄 Refresh live data</button>
 
-    <section>
-      <h2>Alert history</h2>
-      <table id="alert-table">
-        <thead>
-          <tr><th>Time</th><th>Location</th><th>Level</th><th>Score</th></tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-    </section>
-  </main>
+        <hr>
+        <div id="session-box" class="session"></div>
+        <button id="session-btn" class="btn"></button>
+      </aside>
+
+      <div class="content">
+        <nav class="tabs">
+          <button class="tab-btn active" data-tab="tab-map">🗺️ Risk Map</button>
+          <button class="tab-btn" data-tab="tab-detail">📍 Location Detail</button>
+          <button class="tab-btn" data-tab="tab-whatif">🌧️ What-if Simulation</button>
+          <button class="tab-btn" data-tab="tab-alerts">🚨 Alert History</button>
+        </nav>
+
+        <main>
+          <section id="tab-map" class="tab-panel active">
+            <div id="demo-banner" class="warn" hidden></div>
+            <div class="counts">
+              <div class="card low"><span id="count-low">0</span> Low</div>
+              <div class="card medium"><span id="count-medium">0</span> Medium</div>
+              <div class="card high"><span id="count-high">0</span> High</div>
+            </div>
+            <div id="status" class="status">Loading live data (10 to 20 seconds)...</div>
+            <div id="map"></div>
+            <h2>Cities</h2>
+            <table id="risk-table">
+              <thead>
+                <tr><th>City</th><th>Level</th><th>Risk score</th><th>3-day forecast (mm)</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </section>
+
+          <section id="tab-detail" class="tab-panel">
+            <h2 id="detail-title">Location detail</h2>
+            <div id="detail-metrics" class="metrics"></div>
+            <div id="detail-alert"></div>
+            <h3>Why this risk? (Explainable AI)</h3>
+            <div id="detail" class="detail">Select a city.</div>
+          </section>
+
+          <section id="tab-whatif" class="tab-panel">
+            <h2>What-if simulation</h2>
+            <p>City: <b id="whatif-city">-</b> (change it in the sidebar)</p>
+            <label for="rain-slider">3-day rainfall: <b id="rain-value">50</b> mm</label>
+            <input type="range" id="rain-slider" min="0" max="300" step="5" value="50">
+            <div id="whatif" class="detail"></div>
+            <div id="whatif-alert"></div>
+            <p class="note">Risk score = 0.4 × terrain susceptibility + 0.6 × rainfall trigger.
+              High ≥ 0.65, Medium ≥ 0.50. Uses 3-day rainfall only.</p>
+          </section>
+
+          <section id="tab-alerts" class="tab-panel">
+            <h2>Alert history</h2>
+            <table id="alert-table">
+              <thead>
+                <tr><th>Time</th><th>Location</th><th>Level</th><th>Score</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </section>
+        </main>
+      </div>
+    </div>
+  </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="app.js"></script>
