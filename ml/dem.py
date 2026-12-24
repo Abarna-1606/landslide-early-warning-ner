@@ -1,6 +1,7 @@
 import gzip
 import math
 import os
+import threading
 from functools import lru_cache
 
 import numpy as np
@@ -11,6 +12,9 @@ BASE_URL = "https://s3.amazonaws.com/elevation-tiles-prod/skadi"
 TILE_SIZE = 3601            # SRTM 1 arc-second: 3601 x 3601 samples per 1 degree tile
 CELL_M = 30.87              # metres per arc-second of latitude
 VOID = -32768
+
+_tile_lock = threading.Lock()
+_point_cache = {}
 
 
 def tile_name(lat, lon):
@@ -40,7 +44,7 @@ def _download(name, path):
 
 
 @lru_cache(maxsize=4)
-def load_tile(name):
+def _load_tile(name):
     """Returns the tile as a float array (rows run north to south), or None."""
     os.makedirs(DEM_DIR, exist_ok=True)
     path = os.path.join(DEM_DIR, f"{name}.hgt.gz")
@@ -60,9 +64,12 @@ def load_tile(name):
         return None
 
 
-def get_elevation_slope(lat, lon):
-    """Elevation (m) and slope (degrees, Horn's method, ~30 m) at a point.
-    Returns (None, None) if no DEM data is available."""
+def load_tile(name):
+    with _tile_lock:            # one thread loads or downloads a tile at a time
+        return _load_tile(name)
+
+
+def _compute(lat, lon):
     name, la, lo = tile_name(lat, lon)
     tile = load_tile(name)
     if tile is None:
@@ -89,8 +96,19 @@ def get_elevation_slope(lat, lon):
     return float(e), float(slope)
 
 
+def get_elevation_slope(lat, lon):
+    """Elevation (m) and slope (degrees, Horn's method, ~30 m) at a point.
+    Returns (None, None) if no DEM data is available."""
+    key = (round(lat, 5), round(lon, 5))
+    if key in _point_cache:
+        return _point_cache[key]
+    result = _compute(lat, lon)
+    if result[0] is not None:
+        _point_cache[key] = result
+    return result
+
+
 if __name__ == "__main__":
-    # Compare DEM values with the old Open-Meteo values (1551 m, 55 m, 1513 m)
     for name, (la, lo) in {"Gangtok": (27.33, 88.61),
                            "Guwahati": (26.14, 91.74),
                            "Shillong": (25.57, 91.88)}.items():

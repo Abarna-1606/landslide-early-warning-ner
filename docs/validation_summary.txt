@@ -1,9 +1,12 @@
-Events validated: 100
-Mean rain at events   (3d / 14d / 30d): 85.1 / 285.7 / 537.4 mm
-Mean rain at controls (3d / 14d / 30d): 57.8 / 232.8 / 428.1 mm
+Held-out events validated: 100 (DEM terrain model)
+Mean rain at events   (3d / 14d / 30d): 92.1 / 319.3 / 580.8 mm
+Mean rain at controls (3d / 14d / 30d): 54.8 / 231.4 / 430.9 mm
 
-Metric                              Before (3d rain)  After (3d+14d+30d)
-Hit rate (Medium/High at event)                63.0%               78.0%
-High at event                                  40.0%               60.0%
-False alarm (Medium/High, control)             48.0%               67.0%
-ROC-AUC (event vs control)                     0.591               0.608
+Metric                               3-day rain only     3d+14d+30d rain
+Hit rate (Medium/High at event)                60.0%               88.0%
+High at event                                  43.0%               62.0%
+False alarm (Medium/High, control)             36.0%               61.0%
+ROC-AUC (event vs control)                     0.652               0.659
+
+Terrain susceptibility alone, ROC-AUC: 0.500
+(Events and controls share the same location, so this should be near 0.5.)

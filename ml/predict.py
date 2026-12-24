@@ -1,9 +1,10 @@
 import time
 
 import joblib
-import numpy as np
 import pandas as pd
 import requests
+
+from ml.dem import get_elevation_slope
 
 model = joblib.load("ml/model.pkl")
 FEATURES = joblib.load("ml/features.pkl")
@@ -18,25 +19,6 @@ def _get_json(url, params, tries=3):
         except Exception:
             time.sleep(2 * (t + 1))
     return None
-
-
-def get_elevation(lat, lon):
-    j = _get_json("https://api.open-meteo.com/v1/elevation",
-                  {"latitude": lat, "longitude": lon})
-    return j["elevation"][0] if j else 0.0
-
-
-def get_slope(lat, lon, elev):
-    """Approx slope: 4 nearby points (~1 km) elevation difference"""
-    d = 0.01
-    pts = [(lat + d, lon), (lat - d, lon), (lat, lon + d), (lat, lon - d)]
-    j = _get_json("https://api.open-meteo.com/v1/elevation",
-                  {"latitude": ",".join(str(p[0]) for p in pts),
-                   "longitude": ",".join(str(p[1]) for p in pts)})
-    if not j:
-        return 0.0
-    diffs = [abs(e - elev) / 1100.0 for e in j["elevation"]]
-    return float(np.degrees(np.arctan(np.mean(diffs))))
 
 
 def get_rainfall(lat, lon):
@@ -73,11 +55,12 @@ def get_risk(lat, lon):
     vals = get_rainfall(lat, lon)
     if vals is None:
         return {"error": "Rainfall data unavailable"}
+    elev, slope = get_elevation_slope(lat, lon)
+    if elev is None or slope is None:
+        return {"error": "Terrain (DEM) data unavailable"}
+
     past = vals[:31]                 # 30 past days + today
     forecast_3d = sum(vals[30:33])   # today + next 2 days
-
-    elev = get_elevation(lat, lon)
-    slope = get_slope(lat, lon, elev)
 
     feats = {
         "latitude": lat, "longitude": lon, "elevation": elev, "slope": slope,
@@ -102,9 +85,7 @@ def get_risk(lat, lon):
 
 
 if __name__ == "__main__":
-    # what-if: heavy rain simulation
-    feats_test = {"latitude": 26.0, "longitude": 92.0, "elevation": 1500,
-                  "slope": 6, "rain_1d": 60, "rain_3d": 120, "rain_7d": 200}
+    feats_test = {"elevation": 1500, "slope": 25}
     p = float(model.predict_proba(pd.DataFrame([feats_test])[FEATURES])[0][1])
     s, lvl = compute_score(p, 120, 0, 250, 400)
     print("Heavy rain test:", round(s, 3), lvl)
