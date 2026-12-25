@@ -1,3 +1,4 @@
+import csv
 import gzip
 import math
 import os
@@ -15,6 +16,20 @@ VOID = -32768
 
 _tile_lock = threading.Lock()
 _point_cache = {}
+
+
+def _load_precomputed(path="data/city_terrain.csv"):
+    """Terrain values of the 10 dashboard cities, so their DEM tiles are not needed."""
+    table = {}
+    if os.path.exists(path):
+        with open(path, newline="", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                key = (round(float(row["lat"]), 5), round(float(row["lon"]), 5))
+                table[key] = (float(row["elevation"]), float(row["slope"]))
+    return table
+
+
+_PRECOMPUTED = _load_precomputed()
 
 
 def tile_name(lat, lon):
@@ -100,6 +115,8 @@ def get_elevation_slope(lat, lon):
     """Elevation (m) and slope (degrees, Horn's method, ~30 m) at a point.
     Returns (None, None) if no DEM data is available."""
     key = (round(lat, 5), round(lon, 5))
+    if key in _PRECOMPUTED:
+        return _PRECOMPUTED[key]
     if key in _point_cache:
         return _point_cache[key]
     result = _compute(lat, lon)
