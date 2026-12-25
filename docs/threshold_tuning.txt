@@ -1,0 +1,3 @@
+Threshold tuning (tuned on half of the held-out pairs, reported on the other half)
+Medium threshold 0.50 (current): hit 90.0%, false alarm 58.0%
+Medium threshold 0.60 (tuned): hit 70.0%, false alarm 48.0%
