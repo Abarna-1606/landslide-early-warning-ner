@@ -1,5 +1,7 @@
 # LandGuard NER
 
+**Live demo:** https://landslide-warning-ner.streamlit.app
+
 **AI-Based Early Warning and Landslide Risk Monitoring System for the North Eastern Region of India**
 (Problem statement SIH26001, college project)
 
@@ -146,6 +148,7 @@ git clone https://github.com/Abarna-1606/landslide-early-warning-ner.git
 cd landslide-early-warning-ner
 python -m venv venv
 venv\Scripts\activate          # Windows
+source venv/bin/activate       # Linux or Mac (use instead of the line above)
 pip install -r requirements.txt
 ```
 
@@ -179,13 +182,17 @@ python -m ml.validation             # held-out validation (calls Open-Meteo, tak
 python ml/tune_thresholds.py        # threshold experiment (uses docs/validation.csv)
 ```
 
+## Deployment
+
+The dashboard is deployed on Streamlit Community Cloud (HTTPS) from `dashboard/app.py`. Secrets (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ADMIN_USER`, `ADMIN_PASSWORD`) are set in the app settings, not in the repository. Terrain values of the 10 dashboard cities are precomputed in `data/city_terrain.csv` so the map loads without DEM downloads.
+
 ## Improvements made during development
 
 | Version | Change |
 |---|---|
 | v1 | End-to-end prototype with approximate 1 km slope from Open-Meteo elevation |
 | v2 | Authority login, validation on held-out events, 14-day and 30-day antecedent rainfall, automatic alerts with SQL de-duplication |
-| v3 | SRTM 30 m DEM slope, larger dataset (454 to 744 rows), elevation-matched negatives, validation on a clean held-out split, threshold tuning experiment |
+| v3 | SRTM 30 m DEM slope, larger dataset (454 to 744 rows), elevation-matched negatives, validation on a clean held-out split, threshold tuning experiment, deployment on Streamlit Community Cloud |
 
 ## Limitations
 
@@ -194,10 +201,13 @@ python ml/tune_thresholds.py        # threshold experiment (uses docs/validation
 - The score weights (0.4 / 0.6, 14d / 30d mix) and thresholds are expert-set and not learned. Validation controls are 45 days earlier at the same place, which is itself a rainy period.
 - The NASA catalog ends in 2016, so recent events are missing.
 - No soil moisture, land cover, geology or ground sensors; only satellite-derived and API data are used.
-- One admin account, password kept in `.env`, no hashing, and the app runs over plain HTTP locally. A real deployment needs HTTPS and proper authentication.
-- The dashboard has no automatic scheduler; automatic alerts run only while an authority is logged in with the dashboard open.
+- One shared admin account, password kept in `.env` or Streamlit secrets, no hashing, and no rate limiting on login. The deployed app uses HTTPS, but a real deployment needs proper authentication.
+- The dashboard has no automatic scheduler; automatic alerts run only while an authority is logged in with the dashboard open. They are off by default.
 - Hindi alert text should be reviewed by native speakers and local authorities before any real use.
 - Data comes from free APIs (Open-Meteo) with rate limits.
+- Alert history is stored in a temporary SQLite file on the hosting server, so it resets when the app restarts.
+- The free hosting tier puts the app to sleep after inactivity, so the first load can take some time.
+- For a custom latitude/longitude outside the 10 cities, the first request downloads a DEM tile (about 19 MB), which takes 10 to 30 seconds.
 
 ## Future scope
 
@@ -205,7 +215,7 @@ python ml/tune_thresholds.py        # threshold experiment (uses docs/validation
 - Learn the score weights and thresholds from data with proper cross-validation
 - Rain gauge and soil moisture sensors (MQTT) for local ground truth
 - Alerts in Assamese, Bengali, Nepali, Khasi and Mizo, plus SMS and WhatsApp
-- Background scheduler for automatic alerts, hashed credentials, HTTPS and role-based access
+- Background scheduler for automatic alerts, hashed credentials and role-based access
 - Mobile client using the REST API
 
 ## Tech stack
@@ -224,5 +234,3 @@ MIT. See `LICENSE`.
 ## Acknowledgements
 
 NASA Global Landslide Catalog (Kirschbaum et al.), Open-Meteo, SRTM and AWS terrain tiles.
-
-**Live demo:** https://landslide-warning-ner.streamlit.app
