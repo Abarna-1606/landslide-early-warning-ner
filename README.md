@@ -224,3 +224,5 @@ MIT. See `LICENSE`.
 ## Acknowledgements
 
 NASA Global Landslide Catalog (Kirschbaum et al.), Open-Meteo, SRTM and AWS terrain tiles.
+
+**Live demo:** https://landslide-warning-ner.streamlit.app
